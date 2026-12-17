@@ -77,8 +77,7 @@ export function Dashboard() {
   });
   const total = positions.reduce((sum, item) => sum + item.model.quote(item.elapsed).interest, 0);
   const dailyProfit = positions.reduce((sum, { model }) => {
-    const day = (now - model.start) / dayMs;
-    return sum + model.quote(day + 1).interest - model.quote(day).interest;
+    return sum + model.dailyAccrual((now - model.start) / dayMs);
   }, 0);
   const maturityProfit = positions.reduce((sum, { model }) => sum + model.quote(model.duration).result, 0);
   const latestMaturity = positions.reduce((latest, { model }) => Math.max(latest, model.maturity), -Infinity);
@@ -124,7 +123,7 @@ export function Dashboard() {
             <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-300">
               <span aria-hidden="true">↗</span>
               <span className="tabular-nums">+{money.format(dailyProfit)}</span>
-              <span>brutto dziennie</span>
+              <span>średnio brutto dziennie</span>
             </p>
           </div>
           <div>
