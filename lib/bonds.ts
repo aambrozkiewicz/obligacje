@@ -45,6 +45,11 @@ export function bondModel(purchase: Purchase) {
   const maturityDate = isoDay(maturity);
   const series = purchase.type + maturityDate.slice(5, 7) + maturityDate.slice(2, 4);
 
+  function periodRateBp(year: number) {
+    return year === 0 || purchase.type === "TOS"
+      ? purchase.rateBp : assumedInflationBp + purchase.marginBp;
+  }
+
   function quote(day: number) {
     const date = start + Math.max(0, Math.min(day, duration)) * dayMs;
     let earned = 0;
@@ -53,8 +58,7 @@ export function bondModel(purchase: Purchase) {
       const from = anniversary(start, year);
       if (date <= from) break;
       const to = anniversary(start, year + 1);
-      const rate = year === 0 || purchase.type === "TOS"
-        ? purchase.rateBp : assumedInflationBp + purchase.marginBp;
+      const rate = periodRateBp(year);
       const base = 10_000 + (terms.compounds ? earned : 0);
       earned += Math.round(base * rate / 10_000 * (Math.min(date, to) - from) / (to - from));
       if (!terms.compounds && date >= to) paid = earned;
@@ -71,6 +75,21 @@ export function bondModel(purchase: Purchase) {
     };
   }
 
+  // Average gross accrual for the current period, before per-bond rounding.
+  function dailyAccrual(day: number) {
+    if (day < 0 || day >= duration) return 0;
+    const date = start + day * dayMs;
+    for (let year = 0; year < terms.years; year++) {
+      const to = anniversary(start, year + 1);
+      if (date >= to) continue;
+      const from = anniversary(start, year);
+      const base = 100 * purchase.quantity
+        + (terms.compounds && year > 0 ? quote((from - start) / dayMs).interest : 0);
+      return base * periodRateBp(year) / 10_000 / ((to - from) / dayMs);
+    }
+    return 0;
+  }
+
   // The marker identifies when interest first exceeds the full stated fee.
   let threshold: number | null = null;
   for (let day = 1; day < duration; day++) {
@@ -79,5 +98,5 @@ export function bondModel(purchase: Purchase) {
       break;
     }
   }
-  return { start, maturity, duration, quote, threshold, series };
+  return { start, maturity, duration, quote, threshold, series, dailyAccrual };
 }
